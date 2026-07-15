@@ -88,8 +88,8 @@ def process_sparse(hadron, cent_class, i_file, infile_path, out_dir, pt_bins, oc
             bkg_max_cut = bdt_sels_bkg[pt_intervals.index(pt_min)]
             sparse.GetAxis(sparse_dict['ScoreBkg']).SetRangeUser(0, bkg_max_cut)
         if bdt_sels_prompt is not None:
-            prompt_max_cut = bdt_sels_prompt[pt_intervals.index(pt_min)]
-            sparse.GetAxis(sparse_dict['ScorePrompt']).SetRangeUser(0, prompt_max_cut)
+            prompt_min_cut = bdt_sels_prompt[pt_intervals.index(pt_min)]
+            sparse.GetAxis(sparse_dict['ScorePrompt']).SetRangeUser(prompt_min_cut, 1.)
         if bdt_sels_nonprompt is not None:
             nonprompt_max_cut = bdt_sels_nonprompt[pt_intervals.index(pt_min)]
             sparse.GetAxis(sparse_dict['ScoreFD']).SetRangeUser(0, nonprompt_max_cut)
