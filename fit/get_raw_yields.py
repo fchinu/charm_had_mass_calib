@@ -126,7 +126,11 @@ def _load_h2_per_pt(input_path: str) -> Dict[Tuple[float, float], "ROOT.TH2"]:
             continue
         bin_key = (pt_min, pt_max)
         if bin_key in summed:
-            summed[bin_key].Add(h2)
+            if not summed[bin_key].Add(h2):
+                raise RuntimeError(
+                    f"Could not sum {name} into the occupancy-integrated TH2 for "
+                    f"pT {pt_min}-{pt_max} in {input_path}: incompatible binning."
+                )
         else:
             clone = h2.Clone(f"_sum_{pt_min}_{pt_max}_{next(_HIST_UID)}")
             clone.SetDirectory(0)
@@ -163,21 +167,15 @@ def project_year(
         )
     pt_bins = list(next(iter(pt_bin_sets)))
 
-    # Integrated TH2 per pT = sum across all available centralities.
-    integrated: Dict[Tuple[float, float], "ROOT.TH2"] = {}
-    for h2_per_pt in per_cent.values():
-        for pt_key, h2 in h2_per_pt.items():
-            if pt_key in integrated:
-                integrated[pt_key].Add(h2)
-            else:
-                clone = h2.Clone(f"_int_{pt_key[0]}_{pt_key[1]}_{next(_HIST_UID)}")
-                clone.SetDirectory(0)
-                integrated[pt_key] = clone
-
     int_cmin = min(c for c, _, _, _ in per_cent)
     int_cmax = max(c for _, c, _, _ in per_cent)
     int_occ_min = min(o for _, _, o, _ in per_cent)
     int_occ_max = max(o for _, _, _, o in per_cent)
+
+    # The integrated distribution is accumulated from the 1D mass projections, not
+    # from the TH2s: the score (Y) binning differs between centralities, so summing
+    # the TH2s would be rejected by ROOT and silently leave only the first one.
+    integrated: Dict[Tuple[float, float], "ROOT.TH1"] = {}
 
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     f_out = ROOT.TFile.Open(output_path, "RECREATE")
@@ -189,11 +187,26 @@ def project_year(
             h1.SetDirectory(0)
             f_out.cd()
             h1.Write()
+
+            pt_key = (pt_min, pt_max)
+            if pt_key in integrated:
+                if not integrated[pt_key].Add(h1):
+                    raise RuntimeError(
+                        f"Could not sum centrality {cmin}-{cmax} into the integrated mass "
+                        f"distribution for pT {pt_min}-{pt_max}: the mass axes of the input "
+                        "files are not compatible."
+                    )
+            else:
+                clone = h1.Clone(f"_int_{pt_min}_{pt_max}_{next(_HIST_UID)}")
+                clone.SetDirectory(0)
+                integrated[pt_key] = clone
+
     for pt_min, pt_max in pt_bins:
-        h1 = integrated[(pt_min, pt_max)].ProjectionX(
-            f"h_mass_{pt_min*10:.0f}_{pt_max*10:.0f}_cent_{int_cmin}_{int_cmax}_occ_{int_occ_min}_{int_occ_max}"
+        h1 = integrated[(pt_min, pt_max)]
+        h1.SetName(
+            f"h_mass_{pt_min*10:.0f}_{pt_max*10:.0f}"
+            f"_cent_{int_cmin}_{int_cmax}_occ_{int_occ_min}_{int_occ_max}"
         )
-        h1.SetDirectory(0)
         f_out.cd()
         h1.Write()
     f_out.Close()
@@ -628,8 +641,8 @@ def fit(config_file_name):
         # HistHandler needs every (cent_min, cent_max) seen in the dataframe.
         cent_mins = [c[0] for c in cent_occ_ranges] + [integrated_range[0]]
         cent_maxs = [c[1] for c in cent_occ_ranges] + [integrated_range[1]]
-        occ_mins = [c[2] for c in cent_occ_ranges] + [integrated_range[0]]
-        occ_maxs = [c[3] for c in cent_occ_ranges] + [integrated_range[1]]
+        occ_mins = [c[2] for c in cent_occ_ranges] + [integrated_range[2]]
+        occ_maxs = [c[3] for c in cent_occ_ranges] + [integrated_range[3]]
         h_handler = HistHandler(pt_mins, pt_maxs, cent_mins, cent_maxs, occ_mins, occ_maxs)
         h_handler.set_histos(df)
         h_handler.dump_to_root(

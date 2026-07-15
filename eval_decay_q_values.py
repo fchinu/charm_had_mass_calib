@@ -305,14 +305,26 @@ out_file_vs_cent.Close()
 
 ### PLOTS OF SHIFTS VS Q-VALUE FOR DIFFERENT PARTICLES AND YEARS
 plot_cfgs = {
-    "vs_pt_cent_0_20": {
+    "vs_pt_cent_0_10": {
         "pt_bins": [1, 2, 4, 6, 8, 12, 24],
-        "cent_class": "0_20"
+        "cent_class": "0_10"
     },
-    "vs_pt_cent_20_50": {
+    "vs_pt_cent_10_20": {
         "pt_bins": [1, 2, 4, 6, 8, 12, 24],
-        "cent_class": "20_50"
-    }
+        "cent_class": "10_20"
+    },
+    "vs_pt_cent_20_30": {
+        "pt_bins": [1, 2, 4, 6, 8, 12, 24],
+        "cent_class": "20_30"
+    },
+    "vs_pt_cent_30_40": {
+        "pt_bins": [1, 2, 4, 6, 8, 12, 24],
+        "cent_class": "30_40"
+    },
+    "vs_pt_cent_40_50": {
+        "pt_bins": [1, 2, 4, 6, 8, 12, 24],
+        "cent_class": "40_50"
+    },
 }
 
 print(f"\n\n Plotting mean, sigma, and shifts vs centrality for different particles and years.")
@@ -357,10 +369,17 @@ for plot_name, plot_cfg in plot_cfgs.items():
             x, ex, y, ey = [], [], [], []
             for particle in RESULTS:
 
+                shift = shifts_dict[particle][year]["shifts"][ipt]
+                unc = shifts_dict[particle][year]["uncs"][ipt]
+
+                # Skip particles without a measurement in this pT bin
+                if not np.isfinite(shift) or not np.isfinite(unc):
+                    continue
+
                 x.append(QVALUES[particle])
                 ex.append(0.0)
-                y.append(1000. * shifts_dict[particle][year]["shifts"][ipt])  # In MeV/c^2
-                ey.append(1000. * shifts_dict[particle][year]["uncs"][ipt])   # In MeV/c^2
+                y.append(1000. * shift)  # In MeV/c^2
+                ey.append(1000. * unc)   # In MeV/c^2
 
             # Sort the points by x-value (Q-value) for proper plotting
             sorted_indices = np.argsort(x)
@@ -439,6 +458,14 @@ for plot_name, plot_cfg in plot_cfgs.items():
             cd_extrap_vs_pt[y].append(cd_extrap[YEARS.index(y)])
             lc_extrap_vs_pt[y].append(lc_extrap[YEARS.index(y)])
 
+    c_cd = make_canvas(f"cd_shift_vs_pt_{cent_class}")
+    leg_cd = make_legend(x1=0.20, y1=0.82, x2=0.60, y2=0.92)
+    cent_min, cent_max = map(int, cent_class.split('_occ_')[0].replace('cent_', '').split("_"))
+    leg_cd.SetHeader(f"Centrality {cent_min}-{cent_max}%")
+    leg_cd.SetNColumns(3)
+    mg_cd = TMultiGraph()
+    keep_cd = []
+
     for y in YEARS:
         n_pt = len(pt_bins) - 1
         pt_x = array("d", pt_bins[:-1])
@@ -451,12 +478,24 @@ for plot_name, plot_cfg in plot_cfgs.items():
         cd_extrap_graph.SetName(f"cd_shift_vs_pt_{cent_class}_{y}")
         cd_extrap_graph.Write()
 
+        set_graph_style(cd_extrap_graph, y)
+        cd_extrap_graph.SetDrawOption("PE")
+        mg_cd.Add(cd_extrap_graph)
+        keep_cd.append(cd_extrap_graph)
+        leg_cd.AddEntry(cd_extrap_graph, y, "lp")
+
         lc_vals = array("d", [v[0] for v in lc_extrap_vs_pt[y]])
         lc_errs = array("d", [v[1] for v in lc_extrap_vs_pt[y]])
         lc_extrap_graph = ROOT.TGraphErrors(n_pt, pt_x, lc_vals, pt_ex, lc_errs)
         lc_extrap_graph.SetTitle(f"lc_shift_vs_pt_{cent_class}_{y};#it{{p}}_{{T}} (GeV/#it{{c}});Mass shift (MeV/#it{{c}}^{{2}})")
         lc_extrap_graph.SetName(f"lc_shift_vs_pt_{cent_class}_{y}")
         lc_extrap_graph.Write()
+
+    c_cd.cd()
+    set_plot_style(mg_cd, xtitle="#it{p}_{T} (GeV/#it{c})", variable="shift",
+                   labels=AXIS_LABELS, particle=None, ytitleoffset=Y_TITLE_OFFSETS["shift"])
+    leg_cd.Draw()
+    c_cd.SaveAs(f"{BASEPATH}/final_plots/shifts/cd_shift_vs_pt_{cent_class}.pdf")
 
 out_file_vs_qvalue.Close()
 
